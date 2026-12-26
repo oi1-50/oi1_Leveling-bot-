@@ -1,5 +1,3 @@
-git clone https://github.com/oi1-50/oi1_Leveling-bot-.git
-cd oi1_Leveling-bot-
-pip install -r requirements.txt
-$env:DISCORD_TOKEN="발급받은_토큰"
-python bot.py
+채팅 단어 2개당 1exp, 통화방 2초당 1exp
+100exp당 1레벨, 닉네임에 Lv(레벨)|닉네임 표시
+/리더보드: 채팅 수, 통화량, 총 레벨 순
