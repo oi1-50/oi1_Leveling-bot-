@@ -9,9 +9,9 @@ from discord.ext import tasks
 
 TOKEN = os.getenv("DISCORD_TOKEN")
 
-WORDS_PER_EXP = 2
-SECONDS_PER_EXP = 2 
-EXP_PER_LEVEL = 100 
+WORDS_PER_EXP = 2       # 단어 2개당 1exp
+SECONDS_PER_EXP = 2     # 통화 2초당 1exp
+EXP_PER_LEVEL = 100     # 100exp당 1레벨
 PREFIX_RE = re.compile(r"^(Lv\d+\|)+")
 
 db = sqlite3.connect(os.path.join(os.path.dirname(os.path.abspath(__file__)), "levels.db"))
@@ -19,18 +19,22 @@ db.execute("""CREATE TABLE IF NOT EXISTS users(
     guild_id INTEGER, user_id INTEGER,
     messages INTEGER DEFAULT 0, words INTEGER DEFAULT 0, voice INTEGER DEFAULT 0,
     PRIMARY KEY(guild_id, user_id))""")
+# 예전 버전의 levels.db에는 지급 경험치 칸이 없으므로 추가
+if "bonus" not in [c[1] for c in db.execute("PRAGMA table_info(users)")]:
+    db.execute("ALTER TABLE users ADD COLUMN bonus INTEGER DEFAULT 0")
 db.commit()
 
-TOTAL_EXP = f"(words / {WORDS_PER_EXP} + voice / {SECONDS_PER_EXP})"
+TOTAL_EXP = f"(words / {WORDS_PER_EXP} + voice / {SECONDS_PER_EXP} + bonus)"
 
 
-def add_stats(member, messages=0, words=0, voice=0):
-    db.execute("""INSERT INTO users VALUES(?,?,?,?,?)
+def add_stats(member, messages=0, words=0, voice=0, bonus=0):
+    db.execute("""INSERT INTO users(guild_id, user_id, messages, words, voice, bonus) VALUES(?,?,?,?,?,?)
         ON CONFLICT(guild_id, user_id) DO UPDATE SET
         messages = messages + excluded.messages,
         words = words + excluded.words,
-        voice = voice + excluded.voice""",
-               (member.guild.id, member.id, messages, words, voice))
+        voice = voice + excluded.voice,
+        bonus = bonus + excluded.bonus""",
+               (member.guild.id, member.id, messages, words, voice, bonus))
     db.commit()
 
 
@@ -165,6 +169,27 @@ async def leaderboard(interaction: discord.Interaction):
                                   lambda v: f"Lv{v // EXP_PER_LEVEL} ({v}exp)"))
     await interaction.response.send_message(embed=embed)
 
+
+exp_group = app_commands.Group(
+    name="경험치", description="경험치 관리 (관리자 전용)", guild_only=True,
+    default_permissions=discord.Permissions(administrator=True))
+
+
+@exp_group.command(name="지급", description="선택한 멤버에게 경험치를 지급합니다")
+@app_commands.rename(member="닉네임", amount="exp")
+@app_commands.describe(member="경험치를 받을 멤버", amount="지급할 경험치 수")
+async def give_exp(interaction: discord.Interaction, member: discord.Member,
+                   amount: app_commands.Range[int, 1, 1000000]):
+    if member.bot:
+        await interaction.response.send_message("봇에게는 지급할 수 없어요.", ephemeral=True)
+        return
+    add_stats(member, bonus=amount)
+    await interaction.response.send_message(
+        f"{member.mention}님에게 {amount}exp를 지급했어요. 현재 Lv{get_level(member)}")
+    await update_nick(member)
+
+
+bot.tree.add_command(exp_group)
 
 if not TOKEN:
     raise SystemExit("DISCORD_TOKEN 환경변수를 설정해 주세요.")
