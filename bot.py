@@ -10,7 +10,7 @@ from discord.ext import tasks
 TOKEN = os.getenv("DISCORD_TOKEN")
 
 WORDS_PER_EXP = 2       # 단어 2개당 1exp
-SECONDS_PER_EXP = 2     # 통화 2초당 1exp
+SECONDS_PER_EXP = 10     # 통화 10초당 1exp
 EXP_PER_LEVEL = 100     # 100exp당 1레벨
 PREFIX_RE = re.compile(r"^(Lv\d+\|)+")
 
